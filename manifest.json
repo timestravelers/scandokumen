@@ -1,0 +1,26 @@
+{
+  "name": "ScanKamera — Scan Dokumen & QR",
+  "short_name": "ScanKamera",
+  "description": "Aplikasi scan dokumen A4 dan QR code langsung dari kamera HP.",
+  "start_url": "/scandokumen/",
+  "scope": "/scandokumen/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#020617",
+  "theme_color": "#2563eb",
+  "lang": "id",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
