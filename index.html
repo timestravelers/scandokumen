@@ -1,0 +1,1691 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ScanKamera — Scan Dokumen & QR dari HP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: contain;
+    }
+    .viewfinder-grid {
+      background-image:
+        linear-gradient(to right, rgba(255,255,255,0.12) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255,255,255,0.12) 1px, transparent 1px);
+      background-size: 33.33% 33.33%;
+    }
+    @keyframes scanLine {
+      0% { top: 8%; opacity: 0.2; }
+      15% { opacity: 1; }
+      85% { opacity: 1; }
+      100% { top: 92%; opacity: 0.2; }
+    }
+    .scan-laser {
+      animation: scanLine 2.2s ease-in-out infinite;
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-up {
+      animation: fadeUp 0.22s ease-out forwards;
+    }
+    /* Custom thin range input */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 9999px;
+      background: #e2e8f0;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      background: #2563eb;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.25);
+      cursor: pointer;
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      background: #2563eb;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.25);
+      cursor: pointer;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-slate-950/90 backdrop-blur border-b border-slate-800/80 px-4 py-3">
+    <div class="max-w-2xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center shrink-0 shadow-lg shadow-blue-600/25">
+          <i data-lucide="scan-line" class="w-5 h-5 text-white"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-bold tracking-tight text-white truncate">ScanKamera</h1>
+          <p class="text-[11px] text-slate-400 truncate">Scan dokumen &amp; QR langsung dari HP</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btnAboutOpen" type="button" title="Tentang aplikasi"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-medium text-slate-100 transition shrink-0">
+          <i data-lucide="info" class="w-4 h-4 text-emerald-400"></i>
+          <span class="hidden sm:inline">Tentang</span>
+        </button>
+        <button id="btnGalleryOpen" type="button"
+          class="relative inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-medium text-slate-100 transition shrink-0">
+          <i data-lucide="layers" class="w-4 h-4 text-blue-400"></i>
+          <span class="hidden sm:inline">Halaman</span>
+          <span id="pageCountBadge" class="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-blue-600 text-[10px] font-bold text-white">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Mode Switcher Tabs -->
+  <nav class="bg-slate-950 px-4 pt-3 pb-2">
+    <div class="max-w-2xl mx-auto grid grid-cols-2 gap-1.5 p-1 bg-slate-900 rounded-2xl border border-slate-800">
+      <button id="tabDoc" type="button"
+        class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition bg-blue-600 text-white shadow">
+        <i data-lucide="file-scan" class="w-4 h-4"></i>
+        Scan Dokumen
+      </button>
+      <button id="tabQr" type="button"
+        class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition text-slate-400 hover:text-slate-100">
+        <i data-lucide="qr-code" class="w-4 h-4"></i>
+        Scan QR Code
+      </button>
+    </div>
+  </nav>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 px-4 pb-8 pt-2 max-w-2xl w-full mx-auto flex flex-col gap-4">
+
+    <!-- LIVE CAMERA SECTION -->
+    <section id="cameraSection" class="flex flex-col gap-3">
+      <div class="relative w-full aspect-[3/4] sm:aspect-[4/3] bg-slate-900 rounded-3xl overflow-hidden border border-slate-800 shadow-2xl">
+        <!-- Video Feed -->
+        <video id="cameraVideo" class="w-full h-full object-cover hidden" autoplay playsinline muted></video>
+
+        <!-- Placeholder / Fallback State -->
+        <div id="cameraFallback" class="absolute inset-0 flex flex-col items-center justify-center text-center p-6 bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950">
+          <div class="w-16 h-16 rounded-2xl bg-slate-800/90 border border-slate-700 flex items-center justify-center mb-4">
+            <i data-lucide="camera" class="w-8 h-8 text-blue-400"></i>
+          </div>
+          <h2 id="fallbackTitle" class="text-base font-semibold text-white mb-1.5">Kamera belum aktif</h2>
+          <p id="fallbackDesc" class="text-xs sm:text-sm text-slate-400 max-w-xs mb-5 leading-relaxed">
+            Ketuk tombol di bawah untuk mengaktifkan kamera HP Anda, atau unggah foto dokumen/QR langsung dari galeri.
+          </p>
+          <div class="flex flex-wrap items-center justify-center gap-2.5">
+            <button id="btnStartCamera" type="button"
+              class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-95 text-sm font-semibold text-white shadow-lg shadow-blue-600/25 transition">
+              <i data-lucide="video" class="w-4 h-4"></i>
+              Buka Kamera
+            </button>
+            <label for="fileInput"
+              class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-sm font-medium text-slate-100 border border-slate-700 cursor-pointer transition">
+              <i data-lucide="image-plus" class="w-4 h-4 text-emerald-400"></i>
+              Unggah Foto
+            </label>
+          </div>
+        </div>
+
+        <!-- Document Guide Overlay -->
+        <div id="docOverlay" class="pointer-events-none absolute inset-0 hidden">
+          <div class="absolute inset-0 viewfinder-grid opacity-50"></div>
+          <div class="absolute inset-5 sm:inset-8 rounded-xl border border-white/25">
+            <div class="absolute -top-0.5 -left-0.5 w-7 h-7 border-t-4 border-l-4 border-blue-400 rounded-tl-lg"></div>
+            <div class="absolute -top-0.5 -right-0.5 w-7 h-7 border-t-4 border-r-4 border-blue-400 rounded-tr-lg"></div>
+            <div class="absolute -bottom-0.5 -left-0.5 w-7 h-7 border-b-4 border-l-4 border-blue-400 rounded-bl-lg"></div>
+            <div class="absolute -bottom-0.5 -right-0.5 w-7 h-7 border-b-4 border-r-4 border-blue-400 rounded-br-lg"></div>
+          </div>
+          <div class="absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-slate-950/75 text-[11px] font-medium text-slate-200 backdrop-blur whitespace-nowrap">
+            Posisikan dokumen di dalam bingkai
+          </div>
+        </div>
+
+        <!-- QR Guide Overlay -->
+        <div id="qrOverlay" class="pointer-events-none absolute inset-0 hidden flex items-center justify-center">
+          <div class="relative w-56 h-56 sm:w-64 sm:h-64 rounded-2xl border border-white/20 shadow-[0_0_0_9999px_rgba(2,6,23,0.45)] overflow-hidden">
+            <div class="absolute top-0 left-0 w-7 h-7 border-t-4 border-l-4 border-emerald-400 rounded-tl-lg"></div>
+            <div class="absolute top-0 right-0 w-7 h-7 border-t-4 border-r-4 border-emerald-400 rounded-tr-lg"></div>
+            <div class="absolute bottom-0 left-0 w-7 h-7 border-b-4 border-l-4 border-emerald-400 rounded-bl-lg"></div>
+            <div class="absolute bottom-0 right-0 w-7 h-7 border-b-4 border-r-4 border-emerald-400 rounded-br-lg"></div>
+            <div class="scan-laser absolute left-2 right-2 h-0.5 bg-gradient-to-r from-transparent via-emerald-400 to-transparent shadow-[0_0_12px_#34d399]"></div>
+          </div>
+          <div class="absolute bottom-4 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-full bg-slate-950/80 text-xs font-medium text-emerald-300 backdrop-blur whitespace-nowrap flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            Mencari QR code otomatis...
+          </div>
+        </div>
+
+        <!-- Top Floating Camera Controls -->
+        <div id="cameraTopBar" class="absolute top-3 right-3 hidden items-center gap-2 z-10">
+          <button id="btnToggleTorch" type="button" title="Lampu kilat"
+            class="hidden w-10 h-10 rounded-full bg-slate-950/70 hover:bg-slate-900 text-white backdrop-blur border border-white/15 flex items-center justify-center transition active:scale-95">
+            <i data-lucide="flashlight" class="w-4 h-4"></i>
+          </button>
+          <button id="btnSwitchCamera" type="button" title="Ganti kamera"
+            class="w-10 h-10 rounded-full bg-slate-950/70 hover:bg-slate-900 text-white backdrop-blur border border-white/15 flex items-center justify-center transition active:scale-95">
+            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+          </button>
+          <button id="btnStopCamera" type="button" title="Matikan kamera"
+            class="w-10 h-10 rounded-full bg-slate-950/70 hover:bg-rose-600/90 text-white backdrop-blur border border-white/15 flex items-center justify-center transition active:scale-95">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Hidden File Input -->
+      <input id="fileInput" type="file" accept="image/*" class="hidden" />
+
+      <!-- Bottom Camera Action Bar -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+        <label for="fileInput"
+          class="flex flex-col items-center justify-center gap-1 w-16 py-2 rounded-xl hover:bg-slate-800 text-slate-300 cursor-pointer transition active:scale-95">
+          <i data-lucide="image" class="w-5 h-5 text-slate-200"></i>
+          <span class="text-[11px] font-medium">Galeri</span>
+        </label>
+
+        <!-- Primary Shutter Button (Doc Mode) -->
+        <button id="btnCapture" type="button"
+          class="w-16 h-16 rounded-full bg-white p-1 shadow-xl shadow-blue-950/50 active:scale-90 transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center"
+          disabled>
+          <span class="w-full h-full rounded-full border-[3px] border-slate-900 bg-white flex items-center justify-center">
+            <span class="w-10 h-10 rounded-full bg-blue-600"></span>
+          </span>
+        </button>
+
+        <!-- QR Status Indicator (QR Mode) -->
+        <div id="qrStatusBtn" class="hidden flex-col items-center justify-center gap-1 px-4 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300">
+          <i data-lucide="scan" class="w-5 h-5"></i>
+          <span class="text-[11px] font-semibold">Auto-Scan Aktif</span>
+        </div>
+
+        <button id="btnQuickCamera" type="button"
+          class="flex flex-col items-center justify-center gap-1 w-16 py-2 rounded-xl hover:bg-slate-800 text-slate-300 transition active:scale-95">
+          <i data-lucide="camera" class="w-5 h-5 text-blue-400"></i>
+          <span id="quickCamLabel" class="text-[11px] font-medium">Kamera</span>
+        </button>
+      </div>
+
+      <!-- QR Result Area (only visible in QR mode) -->
+      <div id="qrResultContainer" class="hidden flex-col gap-3 animate-fade-up">
+        <div class="bg-slate-900 border border-emerald-500/40 rounded-2xl p-4 shadow-lg">
+          <div class="flex items-center gap-2 text-emerald-400 text-xs font-semibold uppercase tracking-wide mb-2">
+            <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+            QR Code Terdeteksi
+          </div>
+          <p id="qrDecodedText" class="text-sm text-white break-all bg-slate-950 rounded-xl p-3 border border-slate-800 font-mono leading-relaxed"></p>
+          <div class="mt-3 flex flex-wrap gap-2">
+            <button id="btnCopyQr" type="button"
+              class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white transition active:scale-95">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              Salin Hasil
+            </button>
+            <a id="btnOpenQrLink" href="#" target="_blank" rel="noopener noreferrer"
+              class="hidden inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition active:scale-95">
+              <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+              Buka Tautan
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <!-- QR History -->
+      <div id="qrHistoryWrap" class="hidden flex-col gap-2">
+        <div class="flex items-center justify-between px-1">
+          <h3 class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Riwayat QR Sesi Ini</h3>
+          <button id="btnClearQrHistory" type="button" class="text-xs text-rose-400 hover:text-rose-300 font-medium">Hapus</button>
+        </div>
+        <div id="qrHistoryList" class="flex flex-col gap-2"></div>
+      </div>
+    </section>
+
+    <!-- PERSPECTIVE CROP / STRAIGHTEN SECTION -->
+    <section id="cropSection" class="hidden flex-col gap-3 animate-fade-up">
+      <div class="bg-slate-900 border border-slate-800 rounded-3xl p-3 sm:p-4 flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-white flex items-center gap-2">
+              <i data-lucide="crop" class="w-4 h-4 text-blue-400"></i>
+              Luruskan &amp; Potong (A4)
+            </h2>
+            <p class="text-[11px] text-slate-400">Geser 4 titik biru tepat ke sudut kertas agar otomatis lurus.</p>
+          </div>
+          <button id="btnCropCancel" type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 transition active:scale-95 shrink-0">
+            <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+            Ulang
+          </button>
+        </div>
+
+        <!-- Interactive Crop Canvas -->
+        <div id="cropStage" class="relative w-full bg-slate-950 rounded-2xl border border-slate-800 overflow-hidden flex items-center justify-center p-2 select-none" style="touch-action: none;">
+          <canvas id="cropCanvas" class="max-w-full max-h-[54vh] w-auto h-auto rounded-lg cursor-crosshair block" style="touch-action: none;"></canvas>
+        </div>
+
+        <!-- Output Aspect Ratio -->
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex gap-1.5 overflow-x-auto no-scrollbar" id="ratioButtons">
+            <button data-ratio="a4p" type="button"
+              class="ratio-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-blue-600 text-white">
+              A4 Tegak
+            </button>
+            <button data-ratio="a4l" type="button"
+              class="ratio-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-slate-800 text-slate-300 hover:bg-slate-700">
+              A4 Datar
+            </button>
+            <button data-ratio="auto" type="button"
+              class="ratio-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-slate-800 text-slate-300 hover:bg-slate-700">
+              Ikuti Sudut
+            </button>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="btnAutoDetect" type="button"
+              class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-emerald-300 transition active:scale-95">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+              Deteksi Ulang
+            </button>
+            <button id="btnSelectFull" type="button"
+              class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 transition active:scale-95">
+              <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+              Penuh
+            </button>
+          </div>
+        </div>
+
+        <button id="btnApplyCrop" type="button"
+          class="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-sm font-semibold text-white shadow-lg shadow-blue-600/25 transition active:scale-95">
+          <i data-lucide="scan-line" class="w-4 h-4"></i>
+          Luruskan ke Ukuran A4
+        </button>
+      </div>
+    </section>
+
+    <!-- DOCUMENT EDITOR SECTION -->
+    <section id="editorSection" class="hidden flex-col gap-4 animate-fade-up">
+      <div class="bg-slate-900 border border-slate-800 rounded-3xl p-3 sm:p-4 flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-semibold text-white flex items-center gap-2">
+            <i data-lucide="sliders-horizontal" class="w-4 h-4 text-blue-400"></i>
+            Edit Hasil Scan
+          </h2>
+          <div class="flex items-center gap-1.5 flex-wrap justify-end">
+            <button id="btnBackToCrop" type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-blue-300 transition active:scale-95">
+              <i data-lucide="crop" class="w-3.5 h-3.5"></i>
+              Luruskan
+            </button>
+            <button id="btnRotate" type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-100 transition active:scale-95">
+              <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
+              Putar 90°
+            </button>
+            <button id="btnRetake" type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 transition active:scale-95">
+              <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+              Ulang
+            </button>
+          </div>
+        </div>
+
+        <!-- Canvas Preview -->
+        <div class="w-full min-h-[240px] max-h-[55vh] bg-slate-950 rounded-2xl border border-slate-800 flex items-center justify-center overflow-hidden p-2">
+          <canvas id="editorCanvas" class="max-w-full max-h-[50vh] w-auto h-auto rounded-lg shadow-lg"></canvas>
+        </div>
+
+        <!-- Filter Presets -->
+        <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1" id="filterButtons">
+          <button data-filter="magic" type="button"
+            class="filter-btn shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold transition bg-blue-600 text-white">
+            Dokumen Cerah
+          </button>
+          <button data-filter="bw" type="button"
+            class="filter-btn shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold transition bg-slate-800 text-slate-300 hover:bg-slate-700">
+            Hitam-Putih
+          </button>
+          <button data-filter="gray" type="button"
+            class="filter-btn shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold transition bg-slate-800 text-slate-300 hover:bg-slate-700">
+            Abu-abu
+          </button>
+          <button data-filter="original" type="button"
+            class="filter-btn shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold transition bg-slate-800 text-slate-300 hover:bg-slate-700">
+            Asli
+          </button>
+        </div>
+
+        <!-- Adjustments -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-950/60 p-3 rounded-2xl border border-slate-800/80">
+          <label class="flex flex-col gap-1.5 text-xs">
+            <div class="flex justify-between text-slate-300 font-medium">
+              <span>Kecerahan</span>
+              <span id="brightnessVal" class="text-blue-400 tabular-nums">0</span>
+            </div>
+            <input id="brightnessRange" type="range" min="-60" max="80" value="0" />
+          </label>
+          <label class="flex flex-col gap-1.5 text-xs">
+            <div class="flex justify-between text-slate-300 font-medium">
+              <span>Kontras</span>
+              <span id="contrastVal" class="text-blue-400 tabular-nums">0</span>
+            </div>
+            <input id="contrastRange" type="range" min="-40" max="80" value="0" />
+          </label>
+        </div>
+
+        <!-- Save / Export Actions -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
+          <button id="btnAddToPages" type="button"
+            class="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs sm:text-sm font-semibold text-white shadow-lg shadow-blue-600/25 transition active:scale-95">
+            <i data-lucide="plus-circle" class="w-4 h-4"></i>
+            Simpan ke Halaman
+          </button>
+          <button id="btnDownloadPng" type="button"
+            class="inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs sm:text-sm font-semibold text-white border border-slate-700 transition active:scale-95">
+            <i data-lucide="download" class="w-4 h-4 text-emerald-400"></i>
+            Unduh PNG
+          </button>
+          <button id="btnDownloadSinglePdf" type="button"
+            class="inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs sm:text-sm font-semibold text-white border border-slate-700 transition active:scale-95">
+            <i data-lucide="file-down" class="w-4 h-4 text-rose-400"></i>
+            Unduh PDF
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SAVED PAGES GALLERY MODAL / VIEW -->
+    <section id="gallerySection" class="hidden flex-col gap-4 animate-fade-up">
+      <div class="bg-slate-900 border border-slate-800 rounded-3xl p-4 flex flex-col gap-4">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-white">Halaman Tersimpan</h2>
+            <p class="text-xs text-slate-400">Gabungkan beberapa foto scan menjadi satu file PDF.</p>
+          </div>
+          <button id="btnGalleryClose" type="button"
+            class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center transition">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <div id="pagesEmpty" class="py-10 text-center flex flex-col items-center gap-2 text-slate-400">
+          <i data-lucide="files" class="w-10 h-10 text-slate-600"></i>
+          <p class="text-sm font-medium text-slate-300">Belum ada halaman scan</p>
+          <p class="text-xs max-w-xs">Ambil foto dokumen atau unggah dari galeri, lalu tekan <strong class="text-white">Simpan ke Halaman</strong>.</p>
+        </div>
+
+        <div id="pagesGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+
+        <div id="galleryFooter" class="hidden flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
+          <button id="btnClearPages" type="button"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs font-semibold transition">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+            Hapus Semua
+          </button>
+          <button id="btnExportAllPdf" type="button"
+            class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-semibold shadow-lg shadow-blue-600/25 transition active:scale-95">
+            <i data-lucide="file-text" class="w-4 h-4"></i>
+            Ekspor Semua ke PDF
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Hidden Processing Canvases -->
+    <canvas id="captureCanvas" class="hidden"></canvas>
+    <canvas id="qrWorkCanvas" class="hidden"></canvas>
+  </main>
+
+  <!-- About Modal -->
+  <div id="aboutModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+    <div class="w-full max-w-sm bg-slate-900 border border-slate-700/80 rounded-3xl p-5 shadow-2xl animate-fade-up">
+      <div class="flex items-start justify-between gap-3 mb-4">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-blue-600 flex items-center justify-center shrink-0 shadow-lg shadow-blue-600/25">
+            <i data-lucide="scan-line" class="w-6 h-6 text-white"></i>
+          </div>
+          <div>
+            <h2 class="text-base font-bold text-white">Tentang Aplikasi</h2>
+            <p class="text-xs text-slate-400">ScanKamera</p>
+          </div>
+        </div>
+        <button id="btnAboutCloseIcon" type="button" title="Tutup"
+          class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 mb-4">
+        <p class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold mb-1">Pengembang</p>
+        <p class="text-sm sm:text-base font-bold text-white">Muhamad Thorik</p>
+      </div>
+
+      <p class="text-xs text-slate-400 leading-relaxed mb-5">
+        Aplikasi web untuk memindai dokumen dan QR code langsung dari kamera HP, lengkap dengan filter gambar serta ekspor PNG dan PDF.
+      </p>
+
+      <button id="btnAboutClose" type="button"
+        class="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-95 text-sm font-semibold text-white transition">
+        Tutup
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast" class="pointer-events-none fixed bottom-5 left-1/2 -translate-x-1/2 z-50 opacity-0 transition-all duration-200 translate-y-2">
+    <div id="toastInner" class="px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs sm:text-sm font-medium shadow-2xl flex items-center gap-2 whitespace-nowrap">
+      <i id="toastIcon" data-lucide="info" class="w-4 h-4 text-blue-400"></i>
+      <span id="toastText"></span>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const state = {
+        mode: 'doc', // 'doc' | 'qr'
+        view: 'camera', // 'camera' | 'editor' | 'gallery'
+        stream: null,
+        facingMode: 'environment',
+        torchOn: false,
+        sourceImage: null, // Original captured/uploaded photo
+        rawImage: null, // Straightened/cropped image passed to editor
+        cropCorners: null, // [{x,y} x4] normalized 0..1: TL, TR, BR, BL
+        cropRatio: 'a4p', // 'a4p' | 'a4l' | 'auto'
+        activeCornerIdx: -1,
+        rotation: 0, // 0, 90, 180, 270
+        filter: 'magic', // 'magic' | 'bw' | 'gray' | 'original'
+        brightness: 0,
+        contrast: 0,
+        pages: [], // { id, dataUrl, width, height, createdAt }
+        qrHistory: [], // { id, text, time }
+        qrRafId: null,
+        lastQrText: '',
+        lastQrTime: 0,
+        barcodeDetector: null,
+      };
+
+      // DOM elements
+      const el = {
+        tabDoc: document.getElementById('tabDoc'),
+        tabQr: document.getElementById('tabQr'),
+        cameraSection: document.getElementById('cameraSection'),
+        cropSection: document.getElementById('cropSection'),
+        cropCanvas: document.getElementById('cropCanvas'),
+        btnCropCancel: document.getElementById('btnCropCancel'),
+        btnAutoDetect: document.getElementById('btnAutoDetect'),
+        btnSelectFull: document.getElementById('btnSelectFull'),
+        btnApplyCrop: document.getElementById('btnApplyCrop'),
+        btnBackToCrop: document.getElementById('btnBackToCrop'),
+        editorSection: document.getElementById('editorSection'),
+        gallerySection: document.getElementById('gallerySection'),
+        cameraVideo: document.getElementById('cameraVideo'),
+        cameraFallback: document.getElementById('cameraFallback'),
+        fallbackTitle: document.getElementById('fallbackTitle'),
+        fallbackDesc: document.getElementById('fallbackDesc'),
+        docOverlay: document.getElementById('docOverlay'),
+        qrOverlay: document.getElementById('qrOverlay'),
+        cameraTopBar: document.getElementById('cameraTopBar'),
+        btnStartCamera: document.getElementById('btnStartCamera'),
+        btnQuickCamera: document.getElementById('btnQuickCamera'),
+        quickCamLabel: document.getElementById('quickCamLabel'),
+        btnSwitchCamera: document.getElementById('btnSwitchCamera'),
+        btnToggleTorch: document.getElementById('btnToggleTorch'),
+        btnStopCamera: document.getElementById('btnStopCamera'),
+        btnCapture: document.getElementById('btnCapture'),
+        qrStatusBtn: document.getElementById('qrStatusBtn'),
+        fileInput: document.getElementById('fileInput'),
+        captureCanvas: document.getElementById('captureCanvas'),
+        qrWorkCanvas: document.getElementById('qrWorkCanvas'),
+        editorCanvas: document.getElementById('editorCanvas'),
+        btnRotate: document.getElementById('btnRotate'),
+        btnRetake: document.getElementById('btnRetake'),
+        brightnessRange: document.getElementById('brightnessRange'),
+        contrastRange: document.getElementById('contrastRange'),
+        brightnessVal: document.getElementById('brightnessVal'),
+        contrastVal: document.getElementById('contrastVal'),
+        btnAddToPages: document.getElementById('btnAddToPages'),
+        btnDownloadPng: document.getElementById('btnDownloadPng'),
+        btnDownloadSinglePdf: document.getElementById('btnDownloadSinglePdf'),
+        btnGalleryOpen: document.getElementById('btnGalleryOpen'),
+        btnGalleryClose: document.getElementById('btnGalleryClose'),
+        pageCountBadge: document.getElementById('pageCountBadge'),
+        pagesEmpty: document.getElementById('pagesEmpty'),
+        pagesGrid: document.getElementById('pagesGrid'),
+        galleryFooter: document.getElementById('galleryFooter'),
+        btnClearPages: document.getElementById('btnClearPages'),
+        btnExportAllPdf: document.getElementById('btnExportAllPdf'),
+        qrResultContainer: document.getElementById('qrResultContainer'),
+        qrDecodedText: document.getElementById('qrDecodedText'),
+        btnCopyQr: document.getElementById('btnCopyQr'),
+        btnOpenQrLink: document.getElementById('btnOpenQrLink'),
+        qrHistoryWrap: document.getElementById('qrHistoryWrap'),
+        qrHistoryList: document.getElementById('qrHistoryList'),
+        btnClearQrHistory: document.getElementById('btnClearQrHistory'),
+        toast: document.getElementById('toast'),
+        toastText: document.getElementById('toastText'),
+        toastIcon: document.getElementById('toastIcon'),
+      };
+
+      let toastTimer = null;
+      function showToast(message, type = 'info') {
+        clearTimeout(toastTimer);
+        el.toastText.textContent = message;
+        const iconMap = { info: 'info', success: 'check-circle-2', error: 'alert-circle' };
+        const colorMap = { info: 'text-blue-400', success: 'text-emerald-400', error: 'text-rose-400' };
+        el.toastIcon.setAttribute('data-lucide', iconMap[type] || 'info');
+        el.toastIcon.className = 'w-4 h-4 ' + (colorMap[type] || 'text-blue-400');
+        if (window.lucide) lucide.createIcons();
+        el.toast.classList.remove('opacity-0', 'translate-y-2');
+        el.toast.classList.add('opacity-100', 'translate-y-0');
+        toastTimer = setTimeout(() => {
+          el.toast.classList.remove('opacity-100', 'translate-y-0');
+          el.toast.classList.add('opacity-0', 'translate-y-2');
+        }, 2600);
+      }
+
+      // Initialize BarcodeDetector if supported
+      if ('BarcodeDetector' in window) {
+        try {
+          state.barcodeDetector = new BarcodeDetector({ formats: ['qr_code', 'ean_13', 'code_128', 'ean_8'] });
+        } catch (err) {
+          state.barcodeDetector = null;
+        }
+      }
+
+      // Safe localStorage restore for QR history (optional, tiny strings)
+      try {
+        const savedQr = localStorage.getItem('scankamera_qr_history');
+        if (savedQr) state.qrHistory = JSON.parse(savedQr);
+      } catch (e) {}
+
+      function setView(viewName) {
+        state.view = viewName;
+        el.cameraSection.classList.toggle('hidden', viewName !== 'camera');
+        el.cameraSection.classList.toggle('flex', viewName === 'camera');
+        el.cropSection.classList.toggle('hidden', viewName !== 'crop');
+        el.cropSection.classList.toggle('flex', viewName === 'crop');
+        el.editorSection.classList.toggle('hidden', viewName !== 'editor');
+        el.editorSection.classList.toggle('flex', viewName === 'editor');
+        el.gallerySection.classList.toggle('hidden', viewName !== 'gallery');
+        el.gallerySection.classList.toggle('flex', viewName === 'gallery');
+
+        if (viewName === 'camera' && state.stream && state.mode === 'qr') {
+          startQrLoop();
+        } else {
+          stopQrLoop();
+        }
+        if (viewName === 'gallery') renderGallery();
+      }
+
+      function setMode(mode) {
+        state.mode = mode;
+        const isDoc = mode === 'doc';
+
+        el.tabDoc.className = 'flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition ' +
+          (isDoc ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-slate-100');
+        el.tabQr.className = 'flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition ' +
+          (!isDoc ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-slate-100');
+
+        el.btnCapture.classList.toggle('hidden', !isDoc);
+        el.qrStatusBtn.classList.toggle('hidden', isDoc);
+        el.qrStatusBtn.classList.toggle('flex', !isDoc);
+
+        if (state.stream) {
+          el.docOverlay.classList.toggle('hidden', !isDoc);
+          el.qrOverlay.classList.toggle('hidden', isDoc);
+        }
+
+        if (isDoc) {
+          stopQrLoop();
+          el.qrResultContainer.classList.add('hidden');
+          el.qrHistoryWrap.classList.add('hidden');
+        } else {
+          renderQrHistory();
+          if (state.stream && state.view === 'camera') startQrLoop();
+        }
+
+        if (state.view !== 'camera') setView('camera');
+      }
+
+      function updateCameraUI(active) {
+        el.cameraVideo.classList.toggle('hidden', !active);
+        el.cameraFallback.classList.toggle('hidden', active);
+        el.cameraTopBar.classList.toggle('hidden', !active);
+        el.cameraTopBar.classList.toggle('flex', active);
+        el.docOverlay.classList.toggle('hidden', !active || state.mode !== 'doc');
+        el.qrOverlay.classList.toggle('hidden', !active || state.mode !== 'qr');
+        el.btnCapture.disabled = !active;
+        el.quickCamLabel.textContent = active ? 'Tutup' : 'Kamera';
+      }
+
+      async function startCamera() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          el.fallbackTitle.textContent = 'Kamera tidak didukung di browser ini';
+          el.fallbackDesc.textContent = 'Gunakan browser modern (Chrome/Safari) lewat HTTPS, atau tekan Unggah Foto untuk memilih gambar dari galeri.';
+          showToast('Browser tidak mendukung akses kamera langsung', 'error');
+          return;
+        }
+        stopCamera();
+        try {
+          const constraints = {
+            audio: false,
+            video: {
+              facingMode: { ideal: state.facingMode },
+              width: { ideal: 1920 },
+              height: { ideal: 1080 },
+            },
+          };
+          const stream = await navigator.mediaDevices.getUserMedia(constraints);
+          state.stream = stream;
+          el.cameraVideo.srcObject = stream;
+          await el.cameraVideo.play();
+          updateCameraUI(true);
+
+          // Check torch capability
+          const track = stream.getVideoTracks()[0];
+          const caps = track && track.getCapabilities ? track.getCapabilities() : {};
+          state.torchOn = false;
+          el.btnToggleTorch.classList.toggle('hidden', !caps.torch);
+
+          if (state.mode === 'qr' && state.view === 'camera') {
+            startQrLoop();
+          }
+          showToast('Kamera aktif', 'success');
+        } catch (err) {
+          el.fallbackTitle.textContent = 'Izin kamera belum tersedia';
+          el.fallbackDesc.textContent = 'Izinkan akses kamera pada browser HP Anda, atau gunakan tombol Unggah Foto untuk memindai dari galeri.';
+          updateCameraUI(false);
+          showToast('Gagal mengakses kamera. Coba unggah foto.', 'error');
+        }
+      }
+
+      function stopCamera() {
+        stopQrLoop();
+        if (state.stream) {
+          state.stream.getTracks().forEach((t) => t.stop());
+          state.stream = null;
+        }
+        el.cameraVideo.srcObject = null;
+        state.torchOn = false;
+        el.btnToggleTorch.classList.add('hidden');
+        updateCameraUI(false);
+      }
+
+      async function switchCamera() {
+        state.facingMode = state.facingMode === 'environment' ? 'user' : 'environment';
+        if (state.stream) {
+          await startCamera();
+        }
+      }
+
+      async function toggleTorch() {
+        if (!state.stream) return;
+        const track = state.stream.getVideoTracks()[0];
+        if (!track || !track.applyConstraints) return;
+        try {
+          state.torchOn = !state.torchOn;
+          await track.applyConstraints({ advanced: [{ torch: state.torchOn }] });
+          el.btnToggleTorch.classList.toggle('bg-amber-500', state.torchOn);
+          el.btnToggleTorch.classList.toggle('text-slate-950', state.torchOn);
+        } catch (e) {
+          showToast('Lampu kilat tidak didukung perangkat ini', 'error');
+        }
+      }
+
+      // CAPTURE PHOTO FROM CAMERA
+      function capturePhoto() {
+        if (!state.stream || !el.cameraVideo.videoWidth) return;
+        const vw = el.cameraVideo.videoWidth;
+        const vh = el.cameraVideo.videoHeight;
+        const maxSide = 1600;
+        const scale = Math.min(1, maxSide / Math.max(vw, vh));
+        const cw = Math.round(vw * scale);
+        const ch = Math.round(vh * scale);
+
+        el.captureCanvas.width = cw;
+        el.captureCanvas.height = ch;
+        const ctx = el.captureCanvas.getContext('2d');
+        ctx.drawImage(el.cameraVideo, 0, 0, cw, ch);
+
+        const img = new Image();
+        img.onload = () => {
+          openCropWithImage(img);
+        };
+        img.src = el.captureCanvas.toDataURL('image/jpeg', 0.92);
+      }
+
+      // HANDLE IMAGE UPLOAD (DOC OR QR)
+      function handleFileUpload(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = async () => {
+            if (state.mode === 'qr') {
+              const decoded = await decodeQrFromImage(img);
+              if (decoded) {
+                handleQrDetected(decoded);
+              } else {
+                showToast('QR code tidak ditemukan di foto tersebut', 'error');
+              }
+            } else {
+              openCropWithImage(img);
+            }
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      // --- PERSPECTIVE DETECTION & HOMOGRAPHY WARP (SCANNER A4) ---
+      function defaultCorners(inset = 0.08) {
+        return [
+          { x: inset, y: inset },
+          { x: 1 - inset, y: inset },
+          { x: 1 - inset, y: 1 - inset },
+          { x: inset, y: 1 - inset },
+        ];
+      }
+
+      function autoDetectCorners(img) {
+        // Lightweight brightness/contrast bounding hull detector for paper on desk/table
+        const dw = 180;
+        const dh = Math.max(100, Math.round((img.height / img.width) * dw));
+        const c = document.createElement('canvas');
+        c.width = dw;
+        c.height = dh;
+        const ctx = c.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0, dw, dh);
+        const data = ctx.getImageData(0, 0, dw, dh).data;
+
+        // Compute average luminance and find bright paper pixels (using adaptive percentile)
+        const lums = new Float32Array(dw * dh);
+        let sum = 0;
+        for (let i = 0; i < dw * dh; i++) {
+          const r = data[i * 4];
+          const g = data[i * 4 + 1];
+          const b = data[i * 4 + 2];
+          // Slightly favor neutral-white pixels (paper) over saturated background
+          const maxC = Math.max(r, g, b);
+          const minC = Math.min(r, g, b);
+          const sat = maxC > 0 ? (maxC - minC) / maxC : 0;
+          const l = (0.299 * r + 0.587 * g + 0.114 * b) * (1 - sat * 0.35);
+          lums[i] = l;
+          sum += l;
+        }
+        const mean = sum / (dw * dh);
+        const thresh = Math.min(220, Math.max(95, mean * 1.12));
+
+        // Find extreme corners minimizing/maximizing (x+y) and (x-y) among bright pixels
+        // Only consider pixels that are part of a small bright neighborhood to ignore noise
+        let tl = { s: Infinity, x: -1, y: -1 };
+        let tr = { s: -Infinity, x: -1, y: -1 };
+        let br = { s: -Infinity, x: -1, y: -1 };
+        let bl = { s: Infinity, x: -1, y: -1 };
+        let brightCount = 0;
+
+        for (let y = 3; y < dh - 3; y++) {
+          for (let x = 3; x < dw - 3; x++) {
+            const idx = y * dw + x;
+            if (lums[idx] < thresh) continue;
+            // 3x3 neighborhood check
+            let ok = 0;
+            for (let dy = -2; dy <= 2; dy += 2) {
+              for (let dx = -2; dx <= 2; dx += 2) {
+                if (lums[(y + dy) * dw + (x + dx)] >= thresh) ok++;
+              }
+            }
+            if (ok < 7) continue;
+            brightCount++;
+            const nx = x / (dw - 1);
+            const ny = y / (dh - 1);
+            const sumXY = nx + ny;
+            const diffXY = nx - ny;
+            if (sumXY < tl.s) tl = { s: sumXY, x: nx, y: ny };
+            if (diffXY > tr.s) tr = { s: diffXY, x: nx, y: ny };
+            if (sumXY > br.s) br = { s: sumXY, x: nx, y: ny };
+            if (diffXY < bl.s) bl = { s: diffXY, x: nx, y: ny };
+          }
+        }
+
+        const ratioBright = brightCount / (dw * dh);
+        if (ratioBright < 0.08 || ratioBright > 0.94 || tl.x < 0) {
+          return defaultCorners(0.08);
+        }
+
+        // Compute quad area via shoelace formula
+        const pts = [
+          { x: tl.x, y: tl.y },
+          { x: tr.x, y: tr.y },
+          { x: br.x, y: br.y },
+          { x: bl.x, y: bl.y },
+        ];
+        let area = 0;
+        for (let i = 0; i < 4; i++) {
+          const j = (i + 1) % 4;
+          area += pts[i].x * pts[j].y - pts[j].x * pts[i].y;
+        }
+        area = Math.abs(area) * 0.5;
+        if (area < 0.12 || area > 0.92) {
+          return defaultCorners(0.08);
+        }
+        return pts;
+      }
+
+      function drawCropCanvas() {
+        const img = state.sourceImage;
+        if (!img || !state.cropCorners) return;
+        const maxSide = 1100;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const cw = Math.max(1, Math.round(img.width * scale));
+        const ch = Math.max(1, Math.round(img.height * scale));
+        if (el.cropCanvas.width !== cw || el.cropCanvas.height !== ch) {
+          el.cropCanvas.width = cw;
+          el.cropCanvas.height = ch;
+        }
+        const ctx = el.cropCanvas.getContext('2d');
+        ctx.clearRect(0, 0, cw, ch);
+        ctx.drawImage(img, 0, 0, cw, ch);
+
+        const pts = state.cropCorners.map((p) => ({ x: p.x * cw, y: p.y * ch }));
+
+        // Darken outside polygon using even-odd rule
+        ctx.save();
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.55)';
+        ctx.beginPath();
+        ctx.rect(0, 0, cw, ch);
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < 4; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.closePath();
+        ctx.fill('evenodd');
+        ctx.restore();
+
+        // Draw subtle translucent guide lines
+        ctx.save();
+        ctx.strokeStyle = '#60a5fa';
+        ctx.lineWidth = Math.max(2, Math.round(cw * 0.004));
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < 4; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.closePath();
+        ctx.stroke();
+
+        // Draw corner handles
+        const handleR = Math.max(14, Math.round(Math.min(cw, ch) * 0.028));
+        pts.forEach((p, idx) => {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, handleR, 0, Math.PI * 2);
+          ctx.fillStyle = idx === state.activeCornerIdx ? 'rgba(59, 130, 246, 0.95)' : 'rgba(37, 99, 235, 0.85)';
+          ctx.fill();
+          ctx.lineWidth = Math.max(2.5, Math.round(handleR * 0.22));
+          ctx.strokeStyle = '#ffffff';
+          ctx.stroke();
+
+          // Inner dot
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, Math.max(3.5, handleR * 0.24), 0, Math.PI * 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+        });
+        ctx.restore();
+      }
+
+      function getCanvasNormalizedPoint(e) {
+        const rect = el.cropCanvas.getBoundingClientRect();
+        const clientX = e.clientX;
+        const clientY = e.clientY;
+        const x = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        const y = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+        return { x, y };
+      }
+
+      function solveLinearSystem8(A, b) {
+        const n = 8;
+        const M = A.map((row, i) => [...row, b[i]]);
+        for (let col = 0; col < n; col++) {
+          let pivot = col;
+          for (let row = col + 1; row < n; row++) {
+            if (Math.abs(M[row][col]) > Math.abs(M[pivot][col])) pivot = row;
+          }
+          if (Math.abs(M[pivot][col]) < 1e-12) return null;
+          if (pivot !== col) {
+            const tmp = M[col];
+            M[col] = M[pivot];
+            M[pivot] = tmp;
+          }
+          const div = M[col][col];
+          for (let j = col; j <= n; j++) M[col][j] /= div;
+          for (let row = 0; row < n; row++) {
+            if (row === col) continue;
+            const factor = M[row][col];
+            for (let j = col; j <= n; j++) M[row][j] -= factor * M[col][j];
+          }
+        }
+        return M.map((row) => row[n]);
+      }
+
+      function computeHomography(srcPts, dstPts) {
+        // Maps dst (u,v) -> src (x,y) for clean inverse warping
+        const A = [];
+        const b = [];
+        for (let i = 0; i < 4; i++) {
+          const u = dstPts[i].x;
+          const v = dstPts[i].y;
+          const x = srcPts[i].x;
+          const y = srcPts[i].y;
+          A.push([u, v, 1, 0, 0, 0, -u * x, -v * x]);
+          b.push(x);
+          A.push([0, 0, 0, u, v, 1, -u * y, -v * y]);
+          b.push(y);
+        }
+        const h = solveLinearSystem8(A, b);
+        if (!h) return null;
+        return [h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], 1];
+      }
+
+      function warpPerspectiveToCanvas(img, cornersNorm, mode) {
+        const sw = img.width;
+        const sh = img.height;
+        const srcPts = cornersNorm.map((p) => ({ x: p.x * (sw - 1), y: p.y * (sh - 1) }));
+
+        const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+        const topW = dist(srcPts[0], srcPts[1]);
+        const botW = dist(srcPts[3], srcPts[2]);
+        const leftH = dist(srcPts[0], srcPts[3]);
+        const rightH = dist(srcPts[1], srcPts[2]);
+
+        let outW = 1240;
+        let outH = 1754; // A4 portrait ~150 DPI
+        if (mode === 'a4l') {
+          outW = 1754;
+          outH = 1240;
+        } else if (mode === 'auto') {
+          const avgW = (topW + botW) / 2;
+          const avgH = (leftH + rightH) / 2;
+          const maxSide = 1400;
+          const sc = maxSide / Math.max(avgW, avgH, 1);
+          outW = Math.max(200, Math.round(avgW * sc));
+          outH = Math.max(200, Math.round(avgH * sc));
+        }
+
+        // Source pixels
+        const srcCanvas = document.createElement('canvas');
+        srcCanvas.width = sw;
+        srcCanvas.height = sh;
+        const sctx = srcCanvas.getContext('2d', { willReadFrequently: true });
+        sctx.drawImage(img, 0, 0, sw, sh);
+        const srcData = sctx.getImageData(0, 0, sw, sh).data;
+
+        const dstPts = [
+          { x: 0, y: 0 },
+          { x: outW - 1, y: 0 },
+          { x: outW - 1, y: outH - 1 },
+          { x: 0, y: outH - 1 },
+        ];
+        const H = computeHomography(srcPts, dstPts);
+
+        const outCanvas = document.createElement('canvas');
+        outCanvas.width = outW;
+        outCanvas.height = outH;
+        const octx = outCanvas.getContext('2d');
+
+        if (!H) {
+          octx.drawImage(img, 0, 0, outW, outH);
+          return outCanvas;
+        }
+
+        const outImg = octx.createImageData(outW, outH);
+        const dst = outImg.data;
+        const h0 = H[0], h1 = H[1], h2 = H[2];
+        const h3 = H[3], h4 = H[4], h5 = H[5];
+        const h6 = H[6], h7 = H[7], h8 = H[8];
+        const maxX = sw - 1;
+        const maxY = sh - 1;
+
+        for (let y = 0; y < outH; y++) {
+          const rowBase = y * outW * 4;
+          for (let x = 0; x < outW; x++) {
+            const denom = h6 * x + h7 * y + h8;
+            const sx = (h0 * x + h1 * y + h2) / denom;
+            const sy = (h3 * x + h4 * y + h5) / denom;
+            const di = rowBase + x * 4;
+
+            if (sx < 0 || sy < 0 || sx >= maxX || sy >= maxY) {
+              dst[di] = 255;
+              dst[di + 1] = 255;
+              dst[di + 2] = 255;
+              dst[di + 3] = 255;
+              continue;
+            }
+
+            const x0 = Math.floor(sx);
+            const y0 = Math.floor(sy);
+            const fx = sx - x0;
+            const fy = sy - y0;
+            const ifx = 1 - fx;
+            const ify = 1 - fy;
+
+            const i00 = (y0 * sw + x0) * 4;
+            const i10 = i00 + 4;
+            const i01 = i00 + sw * 4;
+            const i11 = i01 + 4;
+
+            const w00 = ifx * ify;
+            const w10 = fx * ify;
+            const w01 = ifx * fy;
+            const w11 = fx * fy;
+
+            dst[di] = srcData[i00] * w00 + srcData[i10] * w10 + srcData[i01] * w01 + srcData[i11] * w11;
+            dst[di + 1] = srcData[i00 + 1] * w00 + srcData[i10 + 1] * w10 + srcData[i01 + 1] * w01 + srcData[i11 + 1] * w11;
+            dst[di + 2] = srcData[i00 + 2] * w00 + srcData[i10 + 2] * w10 + srcData[i01 + 2] * w01 + srcData[i11 + 2] * w11;
+            dst[di + 3] = 255;
+          }
+        }
+        octx.putImageData(outImg, 0, 0);
+        return outCanvas;
+      }
+
+      function updateRatioButtons() {
+        document.querySelectorAll('.ratio-btn').forEach((btn) => {
+          const active = btn.dataset.ratio === state.cropRatio;
+          btn.className = 'ratio-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition ' +
+            (active ? 'bg-blue-600 text-white shadow' : 'bg-slate-800 text-slate-300 hover:bg-slate-700');
+        });
+      }
+
+      function openCropWithImage(img, keepCorners = false) {
+        state.sourceImage = img;
+        if (!keepCorners || !state.cropCorners) {
+          state.cropCorners = autoDetectCorners(img);
+          // Guess portrait/landscape A4 from image orientation
+          state.cropRatio = img.width > img.height * 1.12 ? 'a4l' : 'a4p';
+        }
+        state.activeCornerIdx = -1;
+        updateRatioButtons();
+        setView('crop');
+        drawCropCanvas();
+      }
+
+      function openEditorWithImage(img) {
+        state.rawImage = img;
+        state.rotation = 0;
+        state.filter = 'magic';
+        state.brightness = 0;
+        state.contrast = 0;
+        el.brightnessRange.value = '0';
+        el.contrastRange.value = '0';
+        el.brightnessVal.textContent = '0';
+        el.contrastVal.textContent = '0';
+        updateFilterButtons();
+        renderEditorCanvas();
+        setView('editor');
+      }
+
+      function updateFilterButtons() {
+        document.querySelectorAll('.filter-btn').forEach((btn) => {
+          const active = btn.dataset.filter === state.filter;
+          btn.className = 'filter-btn shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold transition ' +
+            (active ? 'bg-blue-600 text-white shadow' : 'bg-slate-800 text-slate-300 hover:bg-slate-700');
+        });
+      }
+
+      function renderEditorCanvas() {
+        if (!state.rawImage) return;
+        const img = state.rawImage;
+        const rot = ((state.rotation % 360) + 360) % 360;
+        const maxSide = 1400;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+
+        const swap = rot === 90 || rot === 270;
+        el.editorCanvas.width = swap ? h : w;
+        el.editorCanvas.height = swap ? w : h;
+
+        const ctx = el.editorCanvas.getContext('2d', { willReadFrequently: true });
+        ctx.save();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, el.editorCanvas.width, el.editorCanvas.height);
+        ctx.translate(el.editorCanvas.width / 2, el.editorCanvas.height / 2);
+        ctx.rotate((rot * Math.PI) / 180);
+        ctx.drawImage(img, -w / 2, -h / 2, w, h);
+        ctx.restore();
+
+        // Apply pixel filter & brightness/contrast
+        const imgData = ctx.getImageData(0, 0, el.editorCanvas.width, el.editorCanvas.height);
+        const data = imgData.data;
+
+        const userBright = state.brightness;
+        const userContrast = state.contrast;
+        const filter = state.filter;
+
+        // Combine preset adjustments
+        let presetBright = 0;
+        let presetContrast = 0;
+        if (filter === 'magic') {
+          presetBright = 18;
+          presetContrast = 32;
+        } else if (filter === 'bw') {
+          presetBright = 15;
+          presetContrast = 55;
+        } else if (filter === 'gray') {
+          presetBright = 6;
+          presetContrast = 14;
+        }
+
+        const bShift = presetBright + userBright;
+        const cVal = Math.max(-200, Math.min(200, presetContrast + userContrast));
+        const cFactor = (259 * (cVal + 255)) / (255 * (259 - cVal));
+
+        for (let i = 0; i < data.length; i += 4) {
+          let r = data[i];
+          let g = data[i + 1];
+          let b = data[i + 2];
+
+          if (filter === 'gray' || filter === 'bw') {
+            let gray = 0.299 * r + 0.587 * g + 0.114 * b;
+            gray = cFactor * (gray + bShift - 128) + 128;
+            if (filter === 'bw') {
+              // Adaptive-ish crisp threshold with slight anti-alias feel
+              gray = gray > 152 ? 255 : gray < 102 ? 0 : Math.round((gray - 102) * 5.1);
+            } else {
+              gray = Math.max(0, Math.min(255, gray));
+            }
+            data[i] = gray;
+            data[i + 1] = gray;
+            data[i + 2] = gray;
+          } else {
+            r = Math.max(0, Math.min(255, cFactor * (r + bShift - 128) + 128));
+            g = Math.max(0, Math.min(255, cFactor * (g + bShift - 128) + 128));
+            b = Math.max(0, Math.min(255, cFactor * (b + bShift - 128) + 128));
+            data[i] = r;
+            data[i + 1] = g;
+            data[i + 2] = b;
+          }
+        }
+        ctx.putImageData(imgData, 0, 0);
+      }
+
+      // DOWNLOAD HELPERS
+      function triggerDownload(dataUrl, filename) {
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      }
+
+      function addCurrentToPages() {
+        if (!state.rawImage) return;
+        const dataUrl = el.editorCanvas.toDataURL('image/jpeg', 0.88);
+        state.pages.push({
+          id: 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          dataUrl,
+          width: el.editorCanvas.width,
+          height: el.editorCanvas.height,
+          createdAt: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+        });
+        el.pageCountBadge.textContent = String(state.pages.length);
+        showToast(`Halaman ${state.pages.length} disimpan`, 'success');
+        setView('gallery');
+      }
+
+      function downloadPng() {
+        if (!state.rawImage) return;
+        const dataUrl = el.editorCanvas.toDataURL('image/png');
+        triggerDownload(dataUrl, `scan-dokumen-${Date.now()}.png`);
+        showToast('PNG berhasil diunduh', 'success');
+      }
+
+      function exportPdfFromList(pageList, filename) {
+        if (!window.jspdf || !window.jspdf.jsPDF) {
+          showToast('Library PDF belum siap, coba lagi sebentar', 'error');
+          return;
+        }
+        if (!pageList.length) return;
+        const { jsPDF } = window.jspdf;
+        let pdf = null;
+
+        pageList.forEach((pg, idx) => {
+          const isLandscape = pg.width > pg.height;
+          const orientation = isLandscape ? 'landscape' : 'portrait';
+          if (idx === 0) {
+            pdf = new jsPDF({ orientation, unit: 'mm', format: 'a4' });
+          } else {
+            pdf.addPage('a4', orientation);
+          }
+          const pageW = pdf.internal.pageSize.getWidth();
+          const pageH = pdf.internal.pageSize.getHeight();
+          const margin = 8;
+          const availW = pageW - margin * 2;
+          const availH = pageH - margin * 2;
+          const ratio = Math.min(availW / pg.width, availH / pg.height);
+          const drawW = pg.width * ratio;
+          const drawH = pg.height * ratio;
+          const x = (pageW - drawW) / 2;
+          const y = (pageH - drawH) / 2;
+          pdf.addImage(pg.dataUrl, 'JPEG', x, y, drawW, drawH);
+        });
+
+        pdf.save(filename);
+        showToast(`PDF (${pageList.length} halaman) berhasil diunduh`, 'success');
+      }
+
+      function renderGallery() {
+        el.pageCountBadge.textContent = String(state.pages.length);
+        const hasPages = state.pages.length > 0;
+        el.pagesEmpty.classList.toggle('hidden', hasPages);
+        el.pagesGrid.classList.toggle('hidden', !hasPages);
+        el.galleryFooter.classList.toggle('hidden', !hasPages);
+        el.galleryFooter.classList.toggle('flex', hasPages);
+
+        el.pagesGrid.innerHTML = '';
+        state.pages.forEach((pg, index) => {
+          const card = document.createElement('div');
+          card.className = 'group relative bg-slate-950 rounded-2xl border border-slate-800 overflow-hidden flex flex-col';
+          card.innerHTML = `
+            <div class="aspect-[3/4] w-full bg-slate-900 overflow-hidden">
+              <img src="${pg.dataUrl}" alt="Halaman ${index + 1}" class="w-full h-full object-contain" />
+            </div>
+            <div class="px-2.5 py-2 flex items-center justify-between text-[11px] bg-slate-900/95 border-t border-slate-800">
+              <span class="font-semibold text-slate-200">Hal. ${index + 1}</span>
+              <span class="text-slate-400">${pg.createdAt}</span>
+            </div>
+            <button data-delete-id="${pg.id}" type="button" title="Hapus halaman"
+              class="absolute top-2 right-2 w-7 h-7 rounded-full bg-slate-950/80 hover:bg-rose-600 text-white flex items-center justify-center border border-white/15 transition">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+          `;
+          el.pagesGrid.appendChild(card);
+        });
+
+        el.pagesGrid.querySelectorAll('[data-delete-id]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const id = btn.getAttribute('data-delete-id');
+            state.pages = state.pages.filter((p) => p.id !== id);
+            renderGallery();
+            showToast('Halaman dihapus', 'info');
+          });
+        });
+
+        if (window.lucide) lucide.createIcons();
+      }
+
+      // QR SCANNING
+      function stopQrLoop() {
+        if (state.qrRafId !== null) {
+          cancelAnimationFrame(state.qrRafId);
+          state.qrRafId = null;
+        }
+      }
+
+      async function decodeQrFromCanvas(canvas) {
+        if (state.barcodeDetector) {
+          try {
+            const codes = await state.barcodeDetector.detect(canvas);
+            if (codes && codes.length > 0 && codes[0].rawValue) {
+              return codes[0].rawValue;
+            }
+          } catch (e) {}
+        }
+        if (window.jsQR) {
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const code = jsQR(imageData.data, imageData.width, imageData.height, { inversionAttempts: 'dontInvert' });
+          if (code && code.data) return code.data;
+        }
+        return null;
+      }
+
+      async function decodeQrFromImage(img) {
+        const maxSide = 1000;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const w = Math.round(img.width * scale);
+        const h = Math.round(img.height * scale);
+        el.qrWorkCanvas.width = w;
+        el.qrWorkCanvas.height = h;
+        const ctx = el.qrWorkCanvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0, w, h);
+        return await decodeQrFromCanvas(el.qrWorkCanvas);
+      }
+
+      let qrBusy = false;
+      function startQrLoop() {
+        stopQrLoop();
+        const tick = async () => {
+          if (state.mode !== 'qr' || state.view !== 'camera' || !state.stream) return;
+          if (!qrBusy && el.cameraVideo.readyState === el.cameraVideo.HAVE_ENOUGH_DATA) {
+            qrBusy = true;
+            try {
+              const vw = el.cameraVideo.videoWidth;
+              const vh = el.cameraVideo.videoHeight;
+              const scale = Math.min(1, 640 / Math.max(vw, vh));
+              const w = Math.round(vw * scale);
+              const h = Math.round(vh * scale);
+              el.qrWorkCanvas.width = w;
+              el.qrWorkCanvas.height = h;
+              const ctx = el.qrWorkCanvas.getContext('2d', { willReadFrequently: true });
+              ctx.drawImage(el.cameraVideo, 0, 0, w, h);
+              const text = await decodeQrFromCanvas(el.qrWorkCanvas);
+              if (text) {
+                const now = Date.now();
+                if (text !== state.lastQrText || now - state.lastQrTime > 3000) {
+                  state.lastQrText = text;
+                  state.lastQrTime = now;
+                  handleQrDetected(text);
+                }
+              }
+            } catch (e) {}
+            qrBusy = false;
+          }
+          state.qrRafId = requestAnimationFrame(tick);
+        };
+        state.qrRafId = requestAnimationFrame(tick);
+      }
+
+      function isSafeUrl(str) {
+        try {
+          const u = new URL(str.trim());
+          return u.protocol === 'https:' || u.protocol === 'http:';
+        } catch (e) {
+          return false;
+        }
+      }
+
+      function handleQrDetected(text) {
+        el.qrDecodedText.textContent = text;
+        el.qrResultContainer.classList.remove('hidden');
+        el.qrResultContainer.classList.add('flex');
+
+        if (isSafeUrl(text)) {
+          el.btnOpenQrLink.href = text.trim();
+          el.btnOpenQrLink.classList.remove('hidden');
+        } else {
+          el.btnOpenQrLink.classList.add('hidden');
+        }
+
+        const timeStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        if (!state.qrHistory.length || state.qrHistory[0].text !== text) {
+          state.qrHistory.unshift({ id: 'q_' + Date.now(), text, time: timeStr });
+          state.qrHistory = state.qrHistory.slice(0, 15);
+          try {
+            localStorage.setItem('scankamera_qr_history', JSON.stringify(state.qrHistory));
+          } catch (e) {}
+        }
+        renderQrHistory();
+        if (navigator.vibrate) {
+          try { navigator.vibrate(60); } catch (e) {}
+        }
+        showToast('QR code berhasil dipindai!', 'success');
+      }
+
+      function renderQrHistory() {
+        const show = state.mode === 'qr' && state.qrHistory.length > 0;
+        el.qrHistoryWrap.classList.toggle('hidden', !show);
+        el.qrHistoryWrap.classList.toggle('flex', show);
+        el.qrHistoryList.innerHTML = '';
+
+        state.qrHistory.forEach((item) => {
+          const row = document.createElement('div');
+          row.className = 'bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2';
+          const textWrap = document.createElement('div');
+          textWrap.className = 'min-w-0 flex-1';
+          const val = document.createElement('p');
+          val.className = 'text-xs text-slate-100 truncate font-mono';
+          val.textContent = item.text;
+          const ts = document.createElement('span');
+          ts.className = 'text-[10px] text-slate-500';
+          ts.textContent = item.time;
+          textWrap.appendChild(val);
+          textWrap.appendChild(ts);
+
+          const copyBtn = document.createElement('button');
+          copyBtn.type = 'button';
+          copyBtn.className = 'shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-medium text-slate-200 transition';
+          copyBtn.textContent = 'Salin';
+          copyBtn.addEventListener('click', () => copyText(item.text));
+
+          row.appendChild(textWrap);
+          row.appendChild(copyBtn);
+          el.qrHistoryList.appendChild(row);
+        });
+      }
+
+      function copyText(str) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(str).then(
+            () => showToast('Disalin ke clipboard', 'success'),
+            () => fallbackCopy(str)
+          );
+        } else {
+          fallbackCopy(str);
+        }
+      }
+
+      function fallbackCopy(str) {
+        const ta = document.createElement('textarea');
+        ta.value = str;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('Disalin ke clipboard', 'success');
+        } catch (e) {
+          showToast('Gagal menyalin teks', 'error');
+        }
+        document.body.removeChild(ta);
+      }
+
+      // EVENT LISTENERS
+      el.tabDoc.addEventListener('click', () => setMode('doc'));
+      el.tabQr.addEventListener('click', () => setMode('qr'));
+      el.btnStartCamera.addEventListener('click', startCamera);
+      el.btnQuickCamera.addEventListener('click', () => {
+        if (state.stream) stopCamera();
+        else startCamera();
+      });
+      el.btnSwitchCamera.addEventListener('click', switchCamera);
+      el.btnToggleTorch.addEventListener('click', toggleTorch);
+      el.btnStopCamera.addEventListener('click', stopCamera);
+      el.btnCapture.addEventListener('click', capturePhoto);
+
+      el.fileInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) handleFileUpload(file);
+        el.fileInput.value = '';
+      });
+
+      // Perspective Crop Pointer Dragging (touch + mouse)
+      el.cropCanvas.addEventListener('pointerdown', (e) => {
+        if (!state.cropCorners) return;
+        const pt = getCanvasNormalizedPoint(e);
+        let bestIdx = -1;
+        let bestDist = 0.095;
+        state.cropCorners.forEach((c, idx) => {
+          const d = Math.hypot(c.x - pt.x, c.y - pt.y);
+          if (d < bestDist) {
+            bestDist = d;
+            bestIdx = idx;
+          }
+        });
+        if (bestIdx !== -1) {
+          state.activeCornerIdx = bestIdx;
+          el.cropCanvas.setPointerCapture(e.pointerId);
+          drawCropCanvas();
+        }
+      });
+
+      el.cropCanvas.addEventListener('pointermove', (e) => {
+        if (state.activeCornerIdx === -1 || !state.cropCorners) return;
+        const pt = getCanvasNormalizedPoint(e);
+        state.cropCorners[state.activeCornerIdx] = pt;
+        drawCropCanvas();
+      });
+
+      const endCornerDrag = () => {
+        if (state.activeCornerIdx !== -1) {
+          state.activeCornerIdx = -1;
+          drawCropCanvas();
+        }
+      };
+      el.cropCanvas.addEventListener('pointerup', endCornerDrag);
+      el.cropCanvas.addEventListener('pointercancel', endCornerDrag);
+
+      document.querySelectorAll('.ratio-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.cropRatio = btn.dataset.ratio;
+          updateRatioButtons();
+        });
+      });
+
+      el.btnAutoDetect.addEventListener('click', () => {
+        if (!state.sourceImage) return;
+        state.cropCorners = autoDetectCorners(state.sourceImage);
+        drawCropCanvas();
+        showToast('Sudut kertas dideteksi ulang', 'info');
+      });
+
+      el.btnSelectFull.addEventListener('click', () => {
+        state.cropCorners = defaultCorners(0);
+        drawCropCanvas();
+      });
+
+      el.btnCropCancel.addEventListener('click', () => setView('camera'));
+
+      el.btnApplyCrop.addEventListener('click', () => {
+        if (!state.sourceImage || !state.cropCorners) return;
+        const warpedCanvas = warpPerspectiveToCanvas(state.sourceImage, state.cropCorners, state.cropRatio);
+        const img = new Image();
+        img.onload = () => {
+          openEditorWithImage(img);
+          const label = state.cropRatio === 'a4p' ? 'A4 Tegak' : state.cropRatio === 'a4l' ? 'A4 Datar' : 'proporsional';
+          showToast(`Dokumen diluruskan (${label})`, 'success');
+        };
+        img.src = warpedCanvas.toDataURL('image/jpeg', 0.94);
+      });
+
+      el.btnBackToCrop.addEventListener('click', () => {
+        if (state.sourceImage) {
+          openCropWithImage(state.sourceImage, true);
+        }
+      });
+
+      el.btnRotate.addEventListener('click', () => {
+        state.rotation = (state.rotation + 90) % 360;
+        renderEditorCanvas();
+      });
+      el.btnRetake.addEventListener('click', () => setView('camera'));
+
+      document.querySelectorAll('.filter-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.filter = btn.dataset.filter;
+          updateFilterButtons();
+          renderEditorCanvas();
+        });
+      });
+
+      el.brightnessRange.addEventListener('input', () => {
+        state.brightness = Number(el.brightnessRange.value);
+        el.brightnessVal.textContent = String(state.brightness);
+        renderEditorCanvas();
+      });
+      el.contrastRange.addEventListener('input', () => {
+        state.contrast = Number(el.contrastRange.value);
+        el.contrastVal.textContent = String(state.contrast);
+        renderEditorCanvas();
+      });
+
+      el.btnAddToPages.addEventListener('click', addCurrentToPages);
+      el.btnDownloadPng.addEventListener('click', downloadPng);
+      el.btnDownloadSinglePdf.addEventListener('click', () => {
+        if (!state.rawImage) return;
+        exportPdfFromList(
+          [{
+            dataUrl: el.editorCanvas.toDataURL('image/jpeg', 0.9),
+            width: el.editorCanvas.width,
+            height: el.editorCanvas.height,
+          }],
+          `scan-dokumen-${Date.now()}.pdf`
+        );
+      });
+
+      el.btnGalleryOpen.addEventListener('click', () => setView('gallery'));
+      el.btnGalleryClose.addEventListener('click', () => setView('camera'));
+      el.btnClearPages.addEventListener('click', () => {
+        state.pages = [];
+        renderGallery();
+        showToast('Semua halaman dihapus', 'info');
+      });
+      el.btnExportAllPdf.addEventListener('click', () => {
+        exportPdfFromList(state.pages, `scan-dokumen-${state.pages.length}-halaman.pdf`);
+      });
+
+      el.btnCopyQr.addEventListener('click', () => copyText(el.qrDecodedText.textContent));
+      el.btnClearQrHistory.addEventListener('click', () => {
+        state.qrHistory = [];
+        try { localStorage.removeItem('scankamera_qr_history'); } catch (e) {}
+        renderQrHistory();
+        showToast('Riwayat QR dihapus', 'info');
+      });
+
+      const aboutModal = document.getElementById('aboutModal');
+      const btnAboutOpen = document.getElementById('btnAboutOpen');
+      const btnAboutClose = document.getElementById('btnAboutClose');
+      const btnAboutCloseIcon = document.getElementById('btnAboutCloseIcon');
+
+      function openAboutModal() {
+        if (aboutModal) aboutModal.classList.remove('hidden');
+      }
+      function closeAboutModal() {
+        if (aboutModal) aboutModal.classList.add('hidden');
+      }
+
+      if (btnAboutOpen) btnAboutOpen.addEventListener('click', openAboutModal);
+      if (btnAboutClose) btnAboutClose.addEventListener('click', closeAboutModal);
+      if (btnAboutCloseIcon) btnAboutCloseIcon.addEventListener('click', closeAboutModal);
+      if (aboutModal) {
+        aboutModal.addEventListener('click', (e) => {
+          if (e.target === aboutModal) closeAboutModal();
+        });
+      }
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && aboutModal && !aboutModal.classList.contains('hidden')) {
+          closeAboutModal();
+        }
+      });
+
+      if (window.lucide) lucide.createIcons();
+    })();
+  </script>
+</body>
+</html>
