@@ -2,24 +2,38 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#2563eb" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
   <title>ScanKamera — Scan Dokumen & QR dari HP</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="manifest" href="manifest.json" />
-  <meta name="theme-color" content="#2563eb" />
-  <link rel="apple-touch-icon" href="icon-192.png" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <style>
+    html, body {
+      height: 100%;
+      height: 100dvh;
+      width: 100%;
+      overflow: hidden;
+      margin: 0;
+      padding: 0;
+      background-color: #020617;
+    }
     body {
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
       -webkit-tap-highlight-color: transparent;
-      overscroll-behavior-y: contain;
+      overscroll-behavior: none;
     }
+    .safe-top { padding-top: max(0.6rem, env(safe-area-inset-top)); }
+    .safe-bottom { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
     .viewfinder-grid {
       background-image:
         linear-gradient(to right, rgba(255,255,255,0.12) 1px, transparent 1px),
@@ -80,10 +94,10 @@
     }
   </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+<body class="bg-slate-950 text-slate-100 h-[100dvh] w-full overflow-hidden flex flex-col">
 
   <!-- Header -->
-  <header class="sticky top-0 z-30 bg-slate-950/90 backdrop-blur border-b border-slate-800/80 px-4 py-3">
+  <header class="shrink-0 z-30 bg-slate-950/95 backdrop-blur border-b border-slate-800/80 px-3 pb-2.5 safe-top">
     <div class="max-w-2xl mx-auto flex items-center justify-between gap-2">
       <div class="flex items-center gap-2.5 min-w-0">
         <div class="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center shrink-0 shadow-lg shadow-blue-600/25">
@@ -112,7 +126,7 @@
   </header>
 
   <!-- Mode Switcher Tabs -->
-  <nav class="bg-slate-950 px-4 pt-3 pb-2">
+  <nav class="shrink-0 bg-slate-950 px-3 pt-2 pb-1.5">
     <div class="max-w-2xl mx-auto grid grid-cols-2 gap-1.5 p-1 bg-slate-900 rounded-2xl border border-slate-800">
       <button id="tabDoc" type="button"
         class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition bg-blue-600 text-white shadow">
@@ -128,11 +142,11 @@
   </nav>
 
   <!-- Main Workspace -->
-  <main class="flex-1 px-4 pb-8 pt-2 max-w-2xl w-full mx-auto flex flex-col gap-4">
+  <main class="flex-1 min-h-0 px-3 pt-1 max-w-2xl w-full mx-auto flex flex-col overflow-hidden safe-bottom">
 
     <!-- LIVE CAMERA SECTION -->
-    <section id="cameraSection" class="flex flex-col gap-3">
-      <div class="relative w-full aspect-[3/4] sm:aspect-[4/3] bg-slate-900 rounded-3xl overflow-hidden border border-slate-800 shadow-2xl">
+    <section id="cameraSection" class="flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden">
+      <div class="relative flex-1 min-h-0 w-full bg-slate-900 rounded-3xl overflow-hidden border border-slate-800 shadow-2xl">
         <!-- Video Feed -->
         <video id="cameraVideo" class="w-full h-full object-cover hidden" autoplay playsinline muted></video>
 
@@ -209,7 +223,7 @@
       <input id="fileInput" type="file" accept="image/*" class="hidden" />
 
       <!-- Bottom Camera Action Bar -->
-      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+      <div class="shrink-0 bg-slate-900/95 border border-slate-800 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-3">
         <label for="fileInput"
           class="flex flex-col items-center justify-center gap-1 w-16 py-2 rounded-xl hover:bg-slate-800 text-slate-300 cursor-pointer transition active:scale-95">
           <i data-lucide="image" class="w-5 h-5 text-slate-200"></i>
@@ -239,7 +253,7 @@
       </div>
 
       <!-- QR Result Area (only visible in QR mode) -->
-      <div id="qrResultContainer" class="hidden flex-col gap-3 animate-fade-up">
+      <div id="qrResultContainer" class="hidden shrink-0 max-h-[28vh] overflow-y-auto flex-col gap-2 animate-fade-up">
         <div class="bg-slate-900 border border-emerald-500/40 rounded-2xl p-4 shadow-lg">
           <div class="flex items-center gap-2 text-emerald-400 text-xs font-semibold uppercase tracking-wide mb-2">
             <i data-lucide="check-circle-2" class="w-4 h-4"></i>
@@ -262,7 +276,7 @@
       </div>
 
       <!-- QR History -->
-      <div id="qrHistoryWrap" class="hidden flex-col gap-2">
+      <div id="qrHistoryWrap" class="hidden shrink-0 max-h-[18vh] overflow-y-auto flex-col gap-1.5">
         <div class="flex items-center justify-between px-1">
           <h3 class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Riwayat QR Sesi Ini</h3>
           <button id="btnClearQrHistory" type="button" class="text-xs text-rose-400 hover:text-rose-300 font-medium">Hapus</button>
@@ -272,8 +286,8 @@
     </section>
 
     <!-- PERSPECTIVE CROP / STRAIGHTEN SECTION -->
-    <section id="cropSection" class="hidden flex-col gap-3 animate-fade-up">
-      <div class="bg-slate-900 border border-slate-800 rounded-3xl p-3 sm:p-4 flex flex-col gap-3">
+    <section id="cropSection" class="hidden flex-1 min-h-0 flex-col overflow-hidden animate-fade-up">
+      <div class="flex-1 min-h-0 bg-slate-900 border border-slate-800 rounded-3xl p-3 flex flex-col gap-2.5 overflow-hidden">
         <div class="flex items-center justify-between gap-2">
           <div>
             <h2 class="text-sm font-semibold text-white flex items-center gap-2">
@@ -290,8 +304,8 @@
         </div>
 
         <!-- Interactive Crop Canvas -->
-        <div id="cropStage" class="relative w-full bg-slate-950 rounded-2xl border border-slate-800 overflow-hidden flex items-center justify-center p-2 select-none" style="touch-action: none;">
-          <canvas id="cropCanvas" class="max-w-full max-h-[54vh] w-auto h-auto rounded-lg cursor-crosshair block" style="touch-action: none;"></canvas>
+        <div id="cropStage" class="relative flex-1 min-h-0 w-full bg-slate-950 rounded-2xl border border-slate-800 overflow-hidden flex items-center justify-center p-2 select-none" style="touch-action: none;">
+          <canvas id="cropCanvas" class="max-w-full max-h-full w-auto h-auto rounded-lg cursor-crosshair block" style="touch-action: none;"></canvas>
         </div>
 
         <!-- Output Aspect Ratio -->
@@ -333,8 +347,8 @@
     </section>
 
     <!-- DOCUMENT EDITOR SECTION -->
-    <section id="editorSection" class="hidden flex-col gap-4 animate-fade-up">
-      <div class="bg-slate-900 border border-slate-800 rounded-3xl p-3 sm:p-4 flex flex-col gap-3">
+    <section id="editorSection" class="hidden flex-1 min-h-0 flex-col overflow-hidden animate-fade-up">
+      <div class="flex-1 min-h-0 bg-slate-900 border border-slate-800 rounded-3xl p-3 flex flex-col gap-2.5 overflow-hidden">
         <div class="flex items-center justify-between gap-2">
           <h2 class="text-sm font-semibold text-white flex items-center gap-2">
             <i data-lucide="sliders-horizontal" class="w-4 h-4 text-blue-400"></i>
@@ -360,8 +374,8 @@
         </div>
 
         <!-- Canvas Preview -->
-        <div class="w-full min-h-[240px] max-h-[55vh] bg-slate-950 rounded-2xl border border-slate-800 flex items-center justify-center overflow-hidden p-2">
-          <canvas id="editorCanvas" class="max-w-full max-h-[50vh] w-auto h-auto rounded-lg shadow-lg"></canvas>
+        <div class="flex-1 min-h-0 w-full bg-slate-950 rounded-2xl border border-slate-800 flex items-center justify-center overflow-hidden p-2">
+          <canvas id="editorCanvas" class="max-w-full max-h-full w-auto h-auto rounded-lg shadow-lg"></canvas>
         </div>
 
         <!-- Filter Presets -->
@@ -424,8 +438,8 @@
     </section>
 
     <!-- SAVED PAGES GALLERY MODAL / VIEW -->
-    <section id="gallerySection" class="hidden flex-col gap-4 animate-fade-up">
-      <div class="bg-slate-900 border border-slate-800 rounded-3xl p-4 flex flex-col gap-4">
+    <section id="gallerySection" class="hidden flex-1 min-h-0 flex-col overflow-hidden animate-fade-up">
+      <div class="flex-1 min-h-0 bg-slate-900 border border-slate-800 rounded-3xl p-3.5 flex flex-col gap-3 overflow-hidden">
         <div class="flex items-center justify-between gap-2">
           <div>
             <h2 class="text-sm sm:text-base font-bold text-white">Halaman Tersimpan</h2>
@@ -443,7 +457,7 @@
           <p class="text-xs max-w-xs">Ambil foto dokumen atau unggah dari galeri, lalu tekan <strong class="text-white">Simpan ke Halaman</strong>.</p>
         </div>
 
-        <div id="pagesGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+        <div id="pagesGrid" class="flex-1 min-h-0 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 gap-2.5 pr-0.5"></div>
 
         <div id="galleryFooter" class="hidden flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
           <button id="btnClearPages" type="button"
@@ -1690,12 +1704,10 @@
       if (window.lucide) lucide.createIcons();
     })();
   </script>
-
   <script>
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js');
-  }
-</script>
-  
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      navigator.serviceWorker.register('./sw.js').catch(function () {});
+    }
+  </script>
 </body>
 </html>
